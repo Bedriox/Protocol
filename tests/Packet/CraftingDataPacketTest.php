@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bedriox\Protocol\Tests\Packet;
 
+use Bedriox\Protocol\Exception\BufferOverflowException;
 use Bedriox\Protocol\Exception\CodecException;
 use Bedriox\Protocol\Exception\InvalidValueException;
 use Bedriox\Protocol\Packet\BedrockPacketCodec;
@@ -88,6 +89,66 @@ final class CraftingDataPacketTest extends TestCase
         $packet = new CraftingDataPacket($recipes, false);
 
         self::assertEquals($packet, CraftingDataPacket::decode($packet->encode()));
+    }
+
+    public function testLargeCraftingRegistryEncodingRemainsBounded(): void
+    {
+        $ingredient = CraftingRecipeIngredient::item('minecraft:very_long_material_identifier');
+        $ingredients = array_fill(0, 9, $ingredient);
+        $outputs = [new InventoryItemStack(5, 64, 0, null, 0, str_repeat('x', 64))];
+        $recipes = [];
+        for ($networkId = 1; $networkId <= 1_000; ++$networkId) {
+            $recipes[] = new ShapedCraftingRecipe(
+                CraftingRecipeType::Shaped,
+                'bedriox:encoding_budget_' . $networkId,
+                3,
+                3,
+                $ingredients,
+                $outputs,
+                self::UUID,
+                'crafting_table',
+                0,
+                false,
+                CraftingRecipeUnlockRequirement::none(),
+                $networkId,
+            );
+        }
+        $packet = new CraftingDataPacket($recipes);
+
+        $startedNanoseconds = hrtime(true);
+        $wire = $packet->encode();
+        $elapsedMilliseconds = (hrtime(true) - $startedNanoseconds) / 1_000_000;
+
+        self::assertLessThan(
+            500.0,
+            $elapsedMilliseconds,
+            sprintf('Large crafting registry encoding took %.2f ms.', $elapsedMilliseconds),
+        );
+        self::assertEquals($packet, CraftingDataPacket::decode($wire));
+    }
+
+    public function testEncodingRejectsRegistryLargerThanPacketLimit(): void
+    {
+        $ingredient = CraftingRecipeIngredient::item('minecraft:stone');
+        $output = new InventoryItemStack(5, 1, 0, null, 0, '');
+        $recipeId = str_repeat('r', 4_096);
+        $recipes = [];
+        for ($networkId = 1; $networkId <= 1_024; ++$networkId) {
+            $recipes[] = new ShapelessCraftingRecipe(
+                CraftingRecipeType::Shapeless,
+                $recipeId,
+                [$ingredient],
+                [$output],
+                self::UUID,
+                'crafting_table',
+                0,
+                CraftingRecipeUnlockRequirement::none(),
+                $networkId,
+            );
+        }
+
+        $this->expectException(BufferOverflowException::class);
+        (new CraftingDataPacket($recipes))->encode();
     }
 
     public function testPotionAndContainerMixRegistriesHaveExactCurrentVector(): void

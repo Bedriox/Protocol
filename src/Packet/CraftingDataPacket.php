@@ -6,6 +6,7 @@ namespace Bedriox\Protocol\Packet;
 
 use Bedriox\Protocol\Codec\ByteBufferReader;
 use Bedriox\Protocol\Codec\ByteBufferWriter;
+use Bedriox\Protocol\Exception\BufferOverflowException;
 use Bedriox\Protocol\Exception\InvalidValueException;
 use Bedriox\Protocol\Exception\MalformedDataException;
 
@@ -102,25 +103,56 @@ final readonly class CraftingDataPacket implements Packet
 
     public function encode(): string
     {
-        $writer = CodecSupport::writer();
+        $chunks = [];
+        $totalBytes = 0;
+        $append = static function (string $chunk) use (&$chunks, &$totalBytes): void {
+            $length = strlen($chunk);
+            if ($length > CodecSupport::MAX_PACKET_BYTES - $totalBytes) {
+                throw new BufferOverflowException('Write exceeds the configured buffer maximum.');
+            }
+            $chunks[] = $chunk;
+            $totalBytes += $length;
+        };
         foreach (self::recipeSections() as $type) {
             $recipes = array_values(array_filter(
                 $this->recipes,
                 static fn (CraftingRecipe $recipe): bool => $recipe->type() === $type,
             ));
-            $writer = $writer->writeUnsignedVarInt(count($recipes));
+            $append(CodecSupport::writer()
+                ->writeUnsignedVarInt(count($recipes))
+                ->toString());
             foreach ($recipes as $recipe) {
-                $writer = self::writeRecipe($writer, $recipe);
+                $append(self::writeRecipe(CodecSupport::writer(), $recipe)->toString());
             }
         }
 
-        $writer = self::writeSmithingTransforms($writer, $this->smithingTransformRecipes);
-        $writer = self::writeSmithingTrims($writer, $this->smithingTrimRecipes);
-        $writer = self::writePotionMixData($writer, $this->potionMixData);
-        $writer = self::writeContainerMixData($writer, $this->containerMixData);
+        // ByteBufferWriter deliberately preserves immutable value semantics. Building a
+        // registry-sized payload through one writer would therefore copy the entire prefix
+        // for every field. Recipes and bounded trailing sections are independent wire
+        // fragments, so assemble those fragments once and join them in linear time.
+        $append(CodecSupport::writer()->writeUnsignedVarInt(count($this->smithingTransformRecipes))->toString());
+        foreach ($this->smithingTransformRecipes as $recipe) {
+            $append(self::writeSmithingTransform(CodecSupport::writer(), $recipe)->toString());
+        }
+        $append(CodecSupport::writer()->writeUnsignedVarInt(count($this->smithingTrimRecipes))->toString());
+        foreach ($this->smithingTrimRecipes as $recipe) {
+            $append(self::writeSmithingTrim(CodecSupport::writer(), $recipe)->toString());
+        }
+        $append(CodecSupport::writer()->writeUnsignedVarInt(count($this->potionMixData))->toString());
+        foreach ($this->potionMixData as $entry) {
+            $append(self::writePotionMix(CodecSupport::writer(), $entry)->toString());
+        }
+        $append(CodecSupport::writer()->writeUnsignedVarInt(count($this->containerMixData))->toString());
+        foreach ($this->containerMixData as $entry) {
+            $append(self::writeContainerMix(CodecSupport::writer(), $entry)->toString());
+        }
         // Material reducers remain deferred.
-        $writer = $writer->writeUnsignedVarInt(0);
-        return CodecSupport::writeBoolean($writer, $this->cleanRecipes)->toString();
+        $append(CodecSupport::writeBoolean(
+            CodecSupport::writer()->writeUnsignedVarInt(0),
+            $this->cleanRecipes,
+        )->toString());
+
+        return implode('', $chunks);
     }
 
     public static function decode(string $bytes): self
@@ -162,20 +194,18 @@ final readonly class CraftingDataPacket implements Packet
         }
     }
 
-    /** @param list<SmithingTransformRecipe> $recipes */
-    private static function writeSmithingTransforms(ByteBufferWriter $writer, array $recipes): ByteBufferWriter
+    private static function writeSmithingTransform(
+        ByteBufferWriter $writer,
+        SmithingTransformRecipe $recipe,
+    ): ByteBufferWriter
     {
-        $writer = $writer->writeUnsignedVarInt(count($recipes));
-        foreach ($recipes as $recipe) {
-            $writer = $writer->writeString($recipe->recipeId, CodecSupport::MAX_SHORT_STRING_BYTES);
-            foreach ([$recipe->template, $recipe->base, $recipe->addition] as $ingredient) {
-                $writer = CraftingRecipeWireCodec::writeIngredient($writer, $ingredient);
-            }
-            $writer = CreativeItemStackWireCodec::write($writer, $recipe->result)
-                ->writeString($recipe->craftingTag, CodecSupport::MAX_SHORT_STRING_BYTES)
-                ->writeUnsignedVarInt($recipe->networkId);
+        $writer = $writer->writeString($recipe->recipeId, CodecSupport::MAX_SHORT_STRING_BYTES);
+        foreach ([$recipe->template, $recipe->base, $recipe->addition] as $ingredient) {
+            $writer = CraftingRecipeWireCodec::writeIngredient($writer, $ingredient);
         }
-        return $writer;
+        return CreativeItemStackWireCodec::write($writer, $recipe->result)
+            ->writeString($recipe->craftingTag, CodecSupport::MAX_SHORT_STRING_BYTES)
+            ->writeUnsignedVarInt($recipe->networkId);
     }
 
     /** @return array{list<SmithingTransformRecipe>, ByteBufferReader} */
@@ -207,19 +237,14 @@ final readonly class CraftingDataPacket implements Packet
         return [$recipes, $reader];
     }
 
-    /** @param list<SmithingTrimRecipe> $recipes */
-    private static function writeSmithingTrims(ByteBufferWriter $writer, array $recipes): ByteBufferWriter
+    private static function writeSmithingTrim(ByteBufferWriter $writer, SmithingTrimRecipe $recipe): ByteBufferWriter
     {
-        $writer = $writer->writeUnsignedVarInt(count($recipes));
-        foreach ($recipes as $recipe) {
-            $writer = $writer->writeString($recipe->recipeId, CodecSupport::MAX_SHORT_STRING_BYTES);
-            foreach ([$recipe->template, $recipe->base, $recipe->addition] as $ingredient) {
-                $writer = CraftingRecipeWireCodec::writeIngredient($writer, $ingredient);
-            }
-            $writer = $writer->writeString($recipe->craftingTag, CodecSupport::MAX_SHORT_STRING_BYTES)
-                ->writeUnsignedVarInt($recipe->networkId);
+        $writer = $writer->writeString($recipe->recipeId, CodecSupport::MAX_SHORT_STRING_BYTES);
+        foreach ([$recipe->template, $recipe->base, $recipe->addition] as $ingredient) {
+            $writer = CraftingRecipeWireCodec::writeIngredient($writer, $ingredient);
         }
-        return $writer;
+        return $writer->writeString($recipe->craftingTag, CodecSupport::MAX_SHORT_STRING_BYTES)
+            ->writeUnsignedVarInt($recipe->networkId);
     }
 
     /** @return array{list<SmithingTrimRecipe>, ByteBufferReader} */
@@ -323,20 +348,15 @@ final readonly class CraftingDataPacket implements Packet
         return $values;
     }
 
-    /** @param list<PotionMixData> $entries */
-    private static function writePotionMixData(ByteBufferWriter $writer, array $entries): ByteBufferWriter
+    private static function writePotionMix(ByteBufferWriter $writer, PotionMixData $entry): ByteBufferWriter
     {
-        $writer = $writer->writeUnsignedVarInt(count($entries));
-        foreach ($entries as $entry) {
-            $writer = $writer
-                ->writeSignedVarInt($entry->inputItemId)
-                ->writeSignedVarInt($entry->inputAuxiliaryValue)
-                ->writeSignedVarInt($entry->reagentItemId)
-                ->writeSignedVarInt($entry->reagentAuxiliaryValue)
-                ->writeSignedVarInt($entry->outputItemId)
-                ->writeSignedVarInt($entry->outputAuxiliaryValue);
-        }
-        return $writer;
+        return $writer
+            ->writeSignedVarInt($entry->inputItemId)
+            ->writeSignedVarInt($entry->inputAuxiliaryValue)
+            ->writeSignedVarInt($entry->reagentItemId)
+            ->writeSignedVarInt($entry->reagentAuxiliaryValue)
+            ->writeSignedVarInt($entry->outputItemId)
+            ->writeSignedVarInt($entry->outputAuxiliaryValue);
     }
 
     /** @return array{list<PotionMixData>, ByteBufferReader} */
@@ -368,17 +388,12 @@ final readonly class CraftingDataPacket implements Packet
         return [$entries, $reader];
     }
 
-    /** @param list<ContainerMixData> $entries */
-    private static function writeContainerMixData(ByteBufferWriter $writer, array $entries): ByteBufferWriter
+    private static function writeContainerMix(ByteBufferWriter $writer, ContainerMixData $entry): ByteBufferWriter
     {
-        $writer = $writer->writeUnsignedVarInt(count($entries));
-        foreach ($entries as $entry) {
-            $writer = $writer
-                ->writeSignedVarInt($entry->inputItemId)
-                ->writeSignedVarInt($entry->reagentItemId)
-                ->writeSignedVarInt($entry->outputItemId);
-        }
-        return $writer;
+        return $writer
+            ->writeSignedVarInt($entry->inputItemId)
+            ->writeSignedVarInt($entry->reagentItemId)
+            ->writeSignedVarInt($entry->outputItemId);
     }
 
     /** @return array{list<ContainerMixData>, ByteBufferReader} */
