@@ -9,7 +9,7 @@ use InvalidArgumentException;
 final readonly class ProtocolVersion
 {
     public const int CURRENT = 2225;
-    public const string GAME_VERSION = '1.26.60';
+    public const string GAME_VERSION = '1.26.66';
 
     /** @var list<int> */
     public const array SUPPORTED = [self::CURRENT];

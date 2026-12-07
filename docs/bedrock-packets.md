@@ -36,7 +36,7 @@ The item-stack request conversation names every current crafting action discrimi
 
 `FullContainerName::CRAFTING_INPUT`, `CRAFTING_OUTPUT`, and `CREATED_OUTPUT` name the current request containers without consumer-owned numeric IDs. `ContainerType::Workbench` uses the existing bounded open/close conversation; opening a screen does not create a container session or grant access authority.
 
-`Bedriox\Protocol\Packet` is the sole Minecraft Bedrock packet surface used by Bedriox. `ProtocolVersion` centrally declares Minecraft 1.26.60 / protocol 2225 as the wire authority; Minecraft 1.26.61 is a qualified same-protocol retail client. Packet class and namespace names intentionally do not repeat that number.
+`Bedriox\Protocol\Packet` is the sole Minecraft Bedrock packet surface used by Bedriox. `ProtocolVersion` centrally declares Minecraft 1.26.66 / protocol 2225 as the wire authority. Minecraft 1.26.65 shares the same official protocol schema and is the current same-protocol retail qualification target. Packet class and namespace names intentionally do not repeat that number.
 
 The packet set covers discovery-adjacent network settings, login and authentication batches, encrypted resource-pack negotiation and transfer, StartGame, player-list and classic-skin records, player and non-player actor spawning and synchronization, actor removal, generic LevelChunk columns, requested SubChunk responses, registry packets, movement, chat, radius negotiation, and local-player initialization. `BedrockPacketCodec` is its only packet registry. `BedrockEncryptor`, `BedrockDecryptor`, and `BedrockEncryptedBatchCodec` own continuous encrypted framing.
 

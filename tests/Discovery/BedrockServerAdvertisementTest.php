@@ -28,7 +28,7 @@ final class BedrockServerAdvertisementTest extends TestCase
         );
 
         self::assertSame(
-            'MCPE;Bedriox;2225;1.26.60;3;20;1234;Fast PHP;Survival;1;19132;19133;',
+            'MCPE;Bedriox;2225;1.26.66;3;20;1234;Fast PHP;Survival;1;19132;19133;',
             $advertisement->encode(),
         );
         self::assertLessThanOrEqual(BedrockServerAdvertisement::MAXIMUM_ENCODED_BYTES, \strlen($advertisement->encode()));

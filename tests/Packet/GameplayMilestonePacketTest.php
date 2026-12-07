@@ -326,7 +326,7 @@ final class GameplayMilestonePacketTest extends TestCase
         self::assertSame(GameType::Survival, $default->playerGameType);
         self::assertSame(GameType::Survival, $default->levelGameType);
         self::assertTrue($default->blockNetworkIdsAreHashes);
-        self::assertSame('b9e5942cc81d87a91d5a82abba1c0651fdc5a29ce82d8de425e815c8d20a5432', hash('sha256', $default->encode()));
+        self::assertSame('327dbe8c07a9b5433d54fe80232108fcc0e4be79f15217bb0057083d21bbbb17', hash('sha256', $default->encode()));
 
         $configured = StartGamePacket::fixedFlat(
             1,

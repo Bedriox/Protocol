@@ -48,7 +48,7 @@ Follow [`docs/change-safety.md`](docs/change-safety.md) for the required baselin
 - Packet values must not mutate server state. The protocol version and packet registry must be explicit; never infer compatibility from a client version string.
 - Keep packet names unversioned. The repository has one current Bedrock target; an upgrade replaces its wire authority and golden vectors rather than adding parallel version namespaces.
 - Keep terrain delivery request-driven for the current Bedrock family: LevelChunk carries the bounded biome shell and SubChunk responses carry section data. Bound request counts, coordinates, response bytes, and palette sizes before allocation.
-- Maintain exactly one supported Bedrock target. The wire authority is Minecraft 1.26.60 / protocol 2225; Minecraft 1.26.61 is a qualified same-protocol retail client. Upgrades replace this authority and its golden vectors rather than adding parallel version branches.
+- Maintain exactly one supported Bedrock target. The wire authority is Minecraft 1.26.66 / protocol 2225; Minecraft 1.26.65 is the current same-protocol retail qualification target. Upgrades replace this authority and its golden vectors rather than adding parallel version branches.
 - Prove generated terrain semantically: tests must decode every cell, palette entry, biome copy-last marker, and both height maps. Packet length checks alone are insufficient.
 - Unsupported inventory actions may be rejected by request ID but must never mutate state or be registered as unbounded opaque no-ops.
 - Use platform-independent pack/unpack formats and add known byte vectors, not only encode/decode round trips.

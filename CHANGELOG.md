@@ -1,5 +1,7 @@
 # Changelog
 
+- Move the advertised game-version authority to Minecraft 1.26.66 while retaining protocol 2225 and the existing wire layouts; identify Minecraft 1.26.65 as the same-protocol retail qualification target.
+
 - Tighten untrusted token parsing with bounded segment splits and apply a narrow 16 KiB outer limit before block-actor NBT traversal.
 
 - Add a bounded packed-color representation for map updates so consumers can reuse canonical RGBA bytes without allocating one PHP integer per pixel.

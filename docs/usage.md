@@ -62,7 +62,7 @@ $advertisement = new BedrockServerAdvertisement(
 $opaqueStatus = $advertisement->encode();
 ```
 
-The edition, protocol 2225, and game version 1.26.60 fields come from Protocol's current authority rather than caller-provided numbers. The Nintendo-limited field is a boolean API: `true` encodes the verified wire value `0`, while `false` encodes `1`. Counts, ports, UTF-8 text, separators, controls, and the complete 352-byte transport budget are validated before a payload is returned.
+The edition, protocol 2225, and game version 1.26.66 fields come from Protocol's current authority rather than caller-provided numbers. The Nintendo-limited field is a boolean API: `true` encodes the verified wire value `0`, while `false` encodes `1`. Counts, ports, UTF-8 text, separators, controls, and the complete 352-byte transport budget are validated before a payload is returned.
 
 `Survival` is deliberately the only advertised game-mode case because it is the qualified Bedriox configuration. Adding another spelling requires an independently sourced exact vector and retail discovery qualification; ordinary gameplay game-mode enums do not establish server-list compatibility.
 
